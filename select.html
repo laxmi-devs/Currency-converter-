@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Select & Convert</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#07090f; --panel:#0e1520; --card:#111a27; --border:#1a2d45;
+      --accent:#00e5ff; --gold:#ffd166; --green:#06d6a0; --star:#fbbf24;
+      --text:#ddeeff; --muted:#4a6a88; --checked:rgba(0,229,255,0.08); --radius:14px;
+    }
+    body {
+      background:var(--bg); min-height:100vh; font-family:'DM Mono',monospace;
+      color:var(--text); padding:28px 16px 60px;
+      background-image:
+        radial-gradient(ellipse 60% 35% at 10% 5%, rgba(0,229,255,0.06) 0%, transparent 55%),
+        radial-gradient(ellipse 50% 30% at 90% 95%, rgba(167,139,250,0.05) 0%, transparent 55%);
+    }
+    .wrapper { max-width:680px; margin:0 auto; }
+
+    /* Header */
+    .page-header { display:flex; align-items:center; gap:14px; margin-bottom:28px; animation:slideDown 0.45s ease; }
+    @keyframes slideDown { from{opacity:0;transform:translateY(-14px)} to{opacity:1;transform:translateY(0)} }
+    .logo { width:46px; height:46px; background:linear-gradient(135deg,var(--accent),#6600ff); border-radius:12px; display:grid; place-items:center; font-size:20px; box-shadow:0 0 24px rgba(0,229,255,0.18); }
+    h1 { font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:800; letter-spacing:-0.5px; }
+    h1 span { color:var(--accent); }
+    .subtitle { font-size:0.7rem; color:var(--muted); margin-top:3px; }
+    .section-label { font-size:0.68rem; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-bottom:8px; }
+
+    /* Panels */
+    .input-panel, .picker-panel, .fav-panel {
+      background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+      padding:24px; margin-bottom:16px; animation:fadeUp 0.45s ease both;
+    }
+    .input-panel  { animation-delay:0.1s; }
+    .picker-panel { animation-delay:0.2s; }
+    .fav-panel    { animation-delay:0.25s; display:none; }
+    .fav-panel.show { display:block; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+
+    .input-row { display:flex; gap:12px; }
+    input[type="number"] {
+      flex:1; background:var(--bg); border:1.5px solid var(--border); border-radius:10px;
+      color:var(--text); font-family:'DM Mono',monospace; font-size:1.25rem;
+      padding:13px 16px; outline:none; transition:border-color 0.2s;
+    }
+    input[type="number"]:focus { border-color:var(--accent); }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance:none; }
+    select {
+      background:var(--bg); border:1.5px solid var(--border); border-radius:10px;
+      color:var(--text); font-family:'DM Mono',monospace; font-size:0.85rem;
+      padding:13px 14px; outline:none; cursor:pointer; transition:border-color 0.2s; min-width:160px;
+    }
+    select:focus { border-color:var(--accent); }
+
+    /* Picker */
+    .picker-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+    .picker-actions { display:flex; gap:8px; }
+    .action-btn {
+      background:var(--bg); border:1px solid var(--border); border-radius:6px;
+      color:var(--muted); font-family:'DM Mono',monospace; font-size:0.68rem;
+      padding:5px 10px; cursor:pointer; transition:color 0.2s, border-color 0.2s;
+    }
+    .action-btn:hover { color:var(--accent); border-color:var(--accent); }
+    .selected-badge {
+      display:inline-flex; align-items:center; gap:6px;
+      background:rgba(0,229,255,0.1); border:1px solid rgba(0,229,255,0.25);
+      border-radius:20px; padding:4px 12px; font-size:0.72rem; color:var(--accent);
+    }
+    .currency-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+    .currency-check {
+      display:flex; align-items:center; gap:10px; background:var(--card);
+      border:1.5px solid var(--border); border-radius:10px; padding:10px 12px;
+      cursor:pointer; transition:border-color 0.2s, background 0.2s; user-select:none;
+    }
+    .currency-check:hover { border-color:rgba(0,229,255,0.3); }
+    .currency-check.selected { border-color:var(--accent); background:var(--checked); }
+    .currency-check.disabled { opacity:0.35; cursor:not-allowed; pointer-events:none; }
+    .currency-check input[type="checkbox"] { display:none; }
+    .check-box {
+      width:18px; height:18px; border:1.5px solid var(--border); border-radius:4px;
+      display:grid; place-items:center; flex-shrink:0; font-size:0.65rem;
+      transition:background 0.15s, border-color 0.15s;
+    }
+    .currency-check.selected .check-box { background:var(--accent); border-color:var(--accent); color:#000; }
+    .check-flag { font-size:1.1rem; }
+    .check-info { flex:1; min-width:0; }
+    .check-code { font-family:'Syne',sans-serif; font-weight:700; font-size:0.8rem; }
+    .check-name { font-size:0.6rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+    /* Favourites */
+    .fav-title { font-family:'Syne',sans-serif; font-size:0.82rem; font-weight:700; color:var(--star); letter-spacing:1px; text-transform:uppercase; margin-bottom:12px; }
+    .fav-list { display:flex; flex-wrap:wrap; gap:8px; }
+    .fav-chip {
+      display:flex; align-items:center; gap:6px;
+      background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.25);
+      border-radius:20px; padding:6px 14px; font-size:0.75rem; color:var(--gold);
+      cursor:pointer; transition:background 0.2s;
+    }
+    .fav-chip:hover { background:rgba(251,191,36,0.15); }
+    .fav-chip .remove { color:var(--muted); margin-left:4px; font-size:0.7rem; }
+    .fav-chip .remove:hover { color:#ff6b6b; }
+    .fav-empty { font-size:0.75rem; color:var(--muted); }
+
+    /* Convert btn */
+    .convert-btn {
+      width:100%; padding:15px; background:linear-gradient(90deg,var(--accent),#0077ff);
+      color:#000; border:none; border-radius:12px; font-family:'Syne',sans-serif;
+      font-weight:800; font-size:1rem; letter-spacing:1.5px; cursor:pointer;
+      margin-bottom:20px; transition:opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      box-shadow:0 4px 20px rgba(0,229,255,0.2); animation:fadeUp 0.45s ease 0.3s both;
+    }
+    .convert-btn:hover  { opacity:0.9; box-shadow:0 6px 28px rgba(0,229,255,0.35); }
+    .convert-btn:active { transform:scale(0.98); }
+    .convert-btn:disabled { opacity:0.45; cursor:not-allowed; }
+
+    /* Error */
+    .error-msg {
+      background:rgba(255,80,80,0.1); border:1px solid rgba(255,80,80,0.3);
+      color:#ff6b6b; border-radius:10px; padding:12px 16px;
+      font-size:0.8rem; margin-bottom:16px; display:none;
+    }
+    .error-msg.show { display:block; }
+
+    /* Results header */
+    .results-header { display:none; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .results-header.show { display:flex; flex-wrap:wrap; gap:10px; }
+    .results-title { font-family:'Syne',sans-serif; font-size:0.82rem; font-weight:700; color:var(--accent); letter-spacing:1px; text-transform:uppercase; }
+    .results-meta  { font-size:0.68rem; color:var(--muted); }
+    .result-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .pdf-btn, .savefav-btn {
+      display:flex; align-items:center; gap:6px; border:none; border-radius:8px;
+      font-family:'DM Mono',monospace; font-size:0.72rem; padding:7px 14px;
+      cursor:pointer; transition:opacity 0.2s, transform 0.15s;
+    }
+    .pdf-btn { background:linear-gradient(90deg,#ff4e50,#fc913a); color:#fff; }
+    .savefav-btn { background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.3) !important; color:var(--star); }
+    .pdf-btn:hover, .savefav-btn:hover { opacity:0.85; }
+    .pdf-btn:active, .savefav-btn:active { transform:scale(0.97); }
+
+    /* Results grid */
+    .results-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
+    .result-card {
+      background:var(--card); border:1px solid var(--border); border-radius:12px;
+      padding:16px; animation:popIn 0.3s ease both;
+      transition:border-color 0.2s, transform 0.2s; position:relative;
+    }
+    .result-card:hover { border-color:rgba(0,229,255,0.25); transform:translateY(-2px); }
+    @keyframes popIn { from{opacity:0;transform:scale(0.93)} to{opacity:1;transform:scale(1)} }
+
+    .star-btn {
+      position:absolute; top:10px; right:10px; background:none; border:none;
+      font-size:1rem; cursor:pointer; opacity:0.4;
+      transition:opacity 0.2s, transform 0.2s; line-height:1;
+    }
+    .star-btn:hover  { opacity:1; transform:scale(1.2); }
+    .star-btn.active { opacity:1; }
+
+    .rc-top  { display:flex; align-items:center; gap:8px; margin-bottom:10px; padding-right:24px; }
+    .rc-flag { font-size:1.4rem; }
+    .rc-code { font-family:'Syne',sans-serif; font-weight:800; font-size:0.9rem; }
+    .rc-name { font-size:0.62rem; color:var(--muted); margin-top:1px; }
+    .rc-amount { font-family:'Syne',sans-serif; font-size:1.4rem; font-weight:800; color:var(--gold); letter-spacing:-0.5px; margin-bottom:4px; }
+    .rc-rate   { font-size:0.65rem; color:var(--green); }
+
+    .spinner {
+      display:inline-block; width:16px; height:16px;
+      border:2px solid #000; border-top-color:transparent;
+      border-radius:50%; animation:spin 0.6s linear infinite;
+      vertical-align:middle; margin-right:8px;
+    }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    @media (max-width:480px) {
+      .input-row { flex-direction:column; }
+      select { min-width:unset; }
+      .currency-grid { grid-template-columns:1fr 1fr; }
+      .results-grid  { grid-template-columns:1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <div class="page-header">
+    <div class="logo">✦</div>
+    <div>
+      <h1>Select <span>&amp; Convert</span></h1>
+      <div class="subtitle">Choose currencies · Save as PDF · Mark favourites</div>
+    </div>
+  </div>
+
+  <!-- Amount + From -->
+  <div class="input-panel">
+    <div class="section-label">Amount &amp; Base Currency</div>
+    <div class="input-row">
+      <input type="number" id="amount" value="100" min="0" step="any" placeholder="Enter amount"/>
+      <select id="fromCurrency">
+        <option value="USD">🇺🇸 USD — US Dollar</option>
+        <option value="INR" selected>🇮🇳 INR — Indian Rupee</option>
+        <option value="EUR">🇪🇺 EUR — Euro</option>
+        <option value="GBP">🇬🇧 GBP — British Pound</option>
+        <option value="JPY">🇯🇵 JPY — Japanese Yen</option>
+        <option value="CAD">🇨🇦 CAD — Canadian Dollar</option>
+        <option value="AUD">🇦🇺 AUD — Australian Dollar</option>
+        <option value="CNY">🇨🇳 CNY — Chinese Yuan</option>
+        <option value="CHF">🇨🇭 CHF — Swiss Franc</option>
+        <option value="SGD">🇸🇬 SGD — Singapore Dollar</option>
+        <option value="AED">🇦🇪 AED — UAE Dirham</option>
+        <option value="KRW">🇰🇷 KRW — South Korean Won</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Currency Picker -->
+  <div class="picker-panel">
+    <div class="picker-top">
+      <div>
+        <div class="section-label" style="margin-bottom:6px">Select Target Currencies</div>
+        <div class="selected-badge"><span>✓</span><span id="selectedCount">0</span> selected</div>
+      </div>
+      <div class="picker-actions">
+        <button class="action-btn" id="selectAllBtn">Select All</button>
+        <button class="action-btn" id="clearAllBtn">Clear All</button>
+      </div>
+    </div>
+    <div class="currency-grid" id="currencyGrid"></div>
+  </div>
+
+  <!-- Favourites Panel -->
+  <div class="fav-panel" id="favPanel">
+    <div class="fav-title">⭐ Favourite Currencies</div>
+    <div class="fav-list" id="favList">
+      <div class="fav-empty">No favourites yet — star a result below!</div>
+    </div>
+  </div>
+
+  <button class="convert-btn" id="convertBtn">CONVERT SELECTED</button>
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Results -->
+  <div class="results-header" id="resultsHeader">
+    <div>
+      <div class="results-title">✦ Results</div>
+      <div class="results-meta" id="resultsMeta"></div>
+    </div>
+    <div class="result-actions">
+      <button class="savefav-btn" id="saveAllFavBtn">⭐ Save All as Favourite</button>
+      <button class="pdf-btn"     id="pdfBtn">🖨 Save as PDF</button>
+    </div>
+  </div>
+  <div class="results-grid" id="resultsGrid"></div>
+
+</div>
+<script>
+  const { jsPDF } = window.jspdf;
+
+  const CURRENCIES = [
+    {code:"USD",flag:"🇺🇸",name:"US Dollar",       symbol:"$"  },
+    {code:"INR",flag:"🇮🇳",name:"Indian Rupee",    symbol:"₹"  },
+    {code:"EUR",flag:"🇪🇺",name:"Euro",            symbol:"€"  },
+    {code:"GBP",flag:"🇬🇧",name:"British Pound",   symbol:"£"  },
+    {code:"JPY",flag:"🇯🇵",name:"Japanese Yen",    symbol:"¥"  },
+    {code:"CAD",flag:"🇨🇦",name:"Canadian Dollar", symbol:"C$" },
+    {code:"AUD",flag:"🇦🇺",name:"Australian Dollar",symbol:"A$"},
+    {code:"CNY",flag:"🇨🇳",name:"Chinese Yuan",    symbol:"¥"  },
+    {code:"CHF",flag:"🇨🇭",name:"Swiss Franc",     symbol:"Fr" },
+    {code:"SGD",flag:"🇸🇬",name:"Singapore Dollar",symbol:"S$" },
+    {code:"AED",flag:"🇦🇪",name:"UAE Dirham",      symbol:"AED"},
+    {code:"KRW",flag:"🇰🇷",name:"South Korean Won",symbol:"₩" },
+  ];
+
+  let lastResults = [];
+  let favourites  = JSON.parse(localStorage.getItem('fav_currencies') || '[]');
+
+  const grid          = document.getElementById('currencyGrid');
+  const countEl       = document.getElementById('selectedCount');
+  const convertBtn    = document.getElementById('convertBtn');
+  const errorMsg      = document.getElementById('errorMsg');
+  const resultsGrid   = document.getElementById('resultsGrid');
+  const resultsHeader = document.getElementById('resultsHeader');
+  const favPanel      = document.getElementById('favPanel');
+  const favList       = document.getElementById('favList');
+  const fromSel       = document.getElementById('fromCurrency');
+
+  // ── Build checkbox grid ──
+  function buildGrid() {
+    grid.innerHTML = '';
+    const from = fromSel.value;
+    CURRENCIES.forEach(c => {
+      const isFrom = c.code === from;
+      const label  = document.createElement('label');
+      label.className  = 'currency-check' + (isFrom ? ' disabled' : '');
+      label.dataset.code = c.code;
+      label.innerHTML  = `
+        <input type="checkbox" value="${c.code}" ${isFrom ? 'disabled' : ''}/>
+        <div class="check-box">${isFrom ? '—' : ''}</div>
+        <div class="check-flag">${c.flag}</div>
+        <div class="check-info">
+          <div class="check-code">${c.code}</div>
+          <div class="check-name">${c.name}</div>
+        </div>`;
+      label.addEventListener('click', () => {
+        if (isFrom) return;
+        const cb = label.querySelector('input');
+        cb.checked = !cb.checked;
+        label.classList.toggle('selected', cb.checked);
+        label.querySelector('.check-box').textContent = cb.checked ? '✓' : '';
+        updateCount();
+      });
+      grid.appendChild(label);
+    });
+    updateCount();
+  }
+
+  function updateCount() { countEl.textContent = grid.querySelectorAll('input:checked').length; }
+  function getSelected()  { return [...grid.querySelectorAll('input:checked')].map(cb => cb.value); }
+
+  document.getElementById('selectAllBtn').addEventListener('click', () => {
+    grid.querySelectorAll('label:not(.disabled)').forEach(l => {
+      l.querySelector('input').checked = true;
+      l.classList.add('selected');
+      l.querySelector('.check-box').textContent = '✓';
+    });
+    updateCount();
+  });
+  document.getElementById('clearAllBtn').addEventListener('click', () => {
+    grid.querySelectorAll('label:not(.disabled)').forEach(l => {
+      l.querySelector('input').checked = false;
+      l.classList.remove('selected');
+      l.querySelector('.check-box').textContent = '';
+    });
+    updateCount();
+  });
+  fromSel.addEventListener('change', () => {
+    buildGrid();
+    resultsGrid.innerHTML = '';
+    resultsHeader.classList.remove('show');
+    errorMsg.classList.remove('show');
+    lastResults = [];
+  });
+
+  // ── Favourites ──
+  function saveFavourites() { localStorage.setItem('fav_currencies', JSON.stringify(favourites)); }
+
+  function renderFavourites() {
+    if (favourites.length === 0) { favPanel.classList.remove('show'); return; }
+    favPanel.classList.add('show');
+    favList.innerHTML = '';
+    favourites.forEach(code => {
+      const cur  = CURRENCIES.find(c => c.code === code);
+      if (!cur) return;
+      const chip = document.createElement('div');
+      chip.className = 'fav-chip';
+      chip.innerHTML = `${cur.flag} ${cur.code} <span class="remove" data-code="${code}">✕</span>`;
+      chip.addEventListener('click', e => {
+        if (e.target.classList.contains('remove')) {
+          favourites = favourites.filter(f => f !== code);
+          saveFavourites(); renderFavourites(); updateStarButtons();
+        } else {
+          // Auto-select in picker
+          const lbl = grid.querySelector(`[data-code="${code}"]`);
+          if (lbl && !lbl.classList.contains('disabled')) {
+            const cb = lbl.querySelector('input');
+            cb.checked = true;
+            lbl.classList.add('selected');
+            lbl.querySelector('.check-box').textContent = '✓';
+            updateCount();
+            lbl.scrollIntoView({ behavior:'smooth', block:'nearest' });
+          }
+        }
+      });
+      favList.appendChild(chip);
+    });
+  }
+
+  function toggleFavourite(code) {
+    favourites.includes(code)
+      ? (favourites = favourites.filter(f => f !== code))
+      : favourites.push(code);
+    saveFavourites(); renderFavourites(); updateStarButtons();
+  }
+
+  function updateStarButtons() {
+    resultsGrid.querySelectorAll('.star-btn').forEach(btn => {
+      const isFav = favourites.includes(btn.dataset.code);
+      btn.textContent = isFav ? '⭐' : '☆';
+      btn.title       = isFav ? 'Remove from favourites' : 'Add to favourites';
+      btn.classList.toggle('active', isFav);
+    });
+  }
+
+  document.getElementById('saveAllFavBtn').addEventListener('click', () => {
+    lastResults.forEach(r => { if (!favourites.includes(r.code)) favourites.push(r.code); });
+    saveFavourites(); renderFavourites(); updateStarButtons();
+  });
+
+  // ── Convert ──
+  convertBtn.addEventListener('click', async () => {
+    const amount   = parseFloat(document.getElementById('amount').value);
+    const from     = fromSel.value;
+    const selected = getSelected();
+
+    if (isNaN(amount) || amount <= 0) { showError("Please enter a valid amount."); return; }
+    if (selected.length === 0)        { showError("Please select at least one currency."); return; }
+
+    convertBtn.disabled = true;
+    convertBtn.innerHTML = '<span class="spinner"></span>CONVERTING...';
+    errorMsg.classList.remove('show');
+    resultsGrid.innerHTML = '';
+    resultsHeader.classList.remove('show');
+
+    try {
+      const res  = await fetch(`select.php?amount=${amount}&from=${from}&to=${selected.join(',')}`);
+      const data = await res.json();
+      if (data.error) { showError(data.error); return; }
+
+      lastResults = data.results;
+      document.getElementById('resultsMeta').textContent =
+        `${data.amount} ${data.from} → ${data.results.length} currencies`;
+      resultsHeader.classList.add('show');
+
+      data.results.forEach((item, i) => {
+        const isFav = favourites.includes(item.code);
+        const card  = document.createElement('div');
+        card.className = 'result-card';
+        card.style.animationDelay = `${i * 50}ms`;
+        card.innerHTML = `
+          <button class="star-btn ${isFav?'active':''}" data-code="${item.code}"
+            title="${isFav?'Remove from favourites':'Add to favourites'}">${isFav?'⭐':'☆'}</button>
+          <div class="rc-top">
+            <div class="rc-flag">${item.flag}</div>
+            <div><div class="rc-code">${item.code}</div><div class="rc-name">${item.name}</div></div>
+          </div>
+          <div class="rc-amount">${item.symbol} ${item.result.toLocaleString('en-IN',{maximumFractionDigits:4})}</div>
+          <div class="rc-rate">1 ${from} = ${item.rate} ${item.code}</div>`;
+        card.querySelector('.star-btn').addEventListener('click', e => {
+          e.stopPropagation();
+          toggleFavourite(item.code);
+        });
+        resultsGrid.appendChild(card);
+      });
+
+    } catch(e) {
+      showError("Could not reach server. Make sure PHP (XAMPP/WAMP) is running.");
+    } finally {
+      convertBtn.disabled = false;
+      convertBtn.innerHTML = 'CONVERT SELECTED';
+    }
+  });
+
+  // ── Save as PDF ──
+  document.getElementById('pdfBtn').addEventListener('click', () => {
+    if (lastResults.length === 0) return;
+    const amount = document.getElementById('amount').value;
+    const from   = fromSel.value;
+    const now    = new Date().toLocaleString();
+    const doc    = new jsPDF({ unit:'mm', format:'a4' });
+    const W      = doc.internal.pageSize.getWidth();
+
+    // Header bar
+    doc.setFillColor(14, 21, 32);
+    doc.rect(0, 0, W, 42, 'F');
+    doc.setTextColor(0, 229, 255);
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Currency Conversion Report', 14, 16);
+    doc.setTextColor(180, 200, 220);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Generated : ${now}`, 14, 25);
+    doc.text(`Base      : ${amount} ${from}   |   Currencies : ${lastResults.length}`, 14, 32);
+
+    // Table header
+    let y = 52;
+    doc.setFillColor(17, 26, 39);
+    doc.rect(10, y - 6, W - 20, 10, 'F');
+    doc.setTextColor(0, 229, 255);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Code',  14, y);
+    doc.text('Name',  45, y);
+    doc.text('Result',120, y);
+    doc.text(`Rate (1 ${from})`, 158, y);
+    y += 4;
+    doc.setDrawColor(26, 45, 69);
+    doc.line(10, y, W - 10, y);
+    y += 6;
+
+    doc.setFont('helvetica', 'normal');
+    lastResults.forEach((item, idx) => {
+      if (y > 270) { doc.addPage(); y = 20; }
+      if (idx % 2 === 0) {
+        doc.setFillColor(17, 26, 39);
+        doc.rect(10, y - 5, W - 20, 8, 'F');
+      }
+      doc.setTextColor(220, 235, 255);
+      doc.setFontSize(9);
+      doc.text(item.code, 14, y);
+      doc.text(item.name, 45, y);
+      doc.setTextColor(255, 209, 102);
+      doc.text(`${item.symbol} ${item.result.toLocaleString('en-IN',{maximumFractionDigits:4})}`, 120, y);
+      doc.setTextColor(6, 214, 160);
+      doc.text(String(item.rate), 158, y);
+      y += 9;
+    });
+
+    // Footer
+    doc.setFillColor(14, 21, 32);
+    doc.rect(0, 282, W, 15, 'F');
+    doc.setTextColor(74, 106, 136);
+    doc.setFontSize(8);
+    doc.text('Currency Converter — Mini Project', 14, 290);
+    doc.text('Page 1', W - 20, 290);
+
+    doc.save(`currency_${from}_${amount}_${Date.now()}.pdf`);
+  });
+
+  function showError(msg) {
+    errorMsg.textContent = '⚠ ' + msg;
+    errorMsg.classList.add('show');
+    convertBtn.disabled = false;
+    convertBtn.innerHTML = 'CONVERT SELECTED';
+  }
+
+  buildGrid();
+  renderFavourites();
+</script>
+</body>
+</html>
